@@ -39,6 +39,7 @@ func (s *Service) TestRouting(ctx context.Context, value string) (proxy.RoutingR
 		return proxy.RoutingResult{}, err
 	}
 	names, sources := map[string]string{}, map[string]string{}
+	chainByExit := map[string]profile.ProxyChain{}
 	if s.ConfigPath == "" {
 		all, err := s.Store.Sources()
 		if err != nil {
@@ -50,15 +51,30 @@ func (s *Service) TestRouting(ctx context.Context, value string) (proxy.RoutingR
 				names[key], sources[key] = node.Name, source.Name
 			}
 		}
+		if chains, err := s.Store.ChainByExit(); err == nil {
+			chainByExit = chains
+		}
 	}
 	result, err := (proxy.RoutingProber{CorePath: s.CorePath}).Run(ctx, config, value)
 	result.Mode = mode
 	result.Node, result.Source = result.Outbound, sources[result.Outbound]
-	if name := names[result.Outbound]; name != "" {
+	displayName := func(key string) string {
+		name := names[key]
+		if name == "" {
+			return ""
+		}
+		if chain, ok := chainByExit[key]; ok {
+			if relay := names[chain.Relay]; relay != "" {
+				return name + "（经 " + relay + " 中转）"
+			}
+		}
+		return name
+	}
+	if name := displayName(result.Outbound); name != "" {
 		result.Node = name
 	}
 	for i, key := range result.Chain {
-		if name := names[key]; name != "" {
+		if name := displayName(key); name != "" {
 			result.Chain[i] = name
 		}
 	}

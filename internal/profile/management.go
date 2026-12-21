@@ -76,13 +76,21 @@ func (s Store) SaveSubscription(value Subscription) error {
 	if err != nil {
 		return err
 	}
+	chainByExit, err := s.ChainByExit()
+	if err != nil {
+		return err
+	}
 	for _, source := range sources {
 		if source.ID == value.ID {
 			for _, node := range source.Nodes {
 				if !ids[node.ID] {
+					removedKey := NodeKey(source.ID, node.ID)
 					for group, key := range choices {
-						if key == NodeKey(source.ID, node.ID) {
+						if key == removedKey {
 							return fmt.Errorf("更新后的订阅不含策略 %s 所选节点，请先在策略页切换；原订阅未修改", group)
+						}
+						if chain, ok := chainByExit[key]; ok && chain.Relay == removedKey {
+							return fmt.Errorf("更新后的订阅不含策略 %s 所选链式代理的中转节点，请先修改链式代理或切换策略；原订阅未修改", group)
 						}
 					}
 				}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -19,6 +20,7 @@ import (
 const (
 	pageHome = iota
 	pageNodes
+	pageChains
 	pagePolicy
 	pageRules
 	pageConfig
@@ -46,6 +48,7 @@ type desktopShell struct {
 	configPane      *configPane
 	rulesPane       *rulesPane
 	strategies      *strategyPane
+	chainsPane      *chainsPane
 	more            *morePane
 	currentPolicy   *widget.Label
 	documents       *documentController
@@ -55,6 +58,7 @@ type desktopShell struct {
 	homeInventory   *widget.Label
 	homeSources     *widget.Label
 	homePorts       *widget.Label
+	homeNotice      *connectionNotice
 	OnStateChanged  func()
 }
 
@@ -100,12 +104,19 @@ func newDesktopShell(window fyne.Window, service *app.Service, manager *nodeMana
 	shell.SetModeEnabled(true)
 	current := wrappedLabel("完整配置模式：节点由指定配置文件管理。")
 	shell.currentPolicy = current
+	shell.homeNotice = newConnectionNotice(window, filepath.Join(service.StateDir, "daemon.log"))
 	homePage := shell.homePage(status, toggle, current)
 	var nodePage fyne.CanvasObject = wrappedLabel("当前使用完整配置文件，节点由该文件管理。")
 	if manager != nil {
 		nodePage = manager.root
 	} else {
 		nodePage = container.NewBorder(pageHeading("节点"), nil, nil, nil, panel(nodePage))
+	}
+	var chainsPage fyne.CanvasObject = container.NewBorder(pageHeading("链式代理"), nil, nil, nil, panel(wrappedLabel("当前使用完整配置文件，链式代理不可用。")))
+	if rawConfig == "" {
+		shell.chainsPane = newChainsPane(window, service)
+		chainsPage = shell.chainsPane.root
+		shell.refreshers[pageChains] = shell.chainsPane.Refresh
 	}
 
 	policyBody := container.NewVBox()
@@ -143,6 +154,17 @@ func newDesktopShell(window fyne.Window, service *app.Service, manager *nodeMana
 		policyPage = shell.strategies.root
 		shell.refreshers[pagePolicy] = func() { shell.configPane.Refresh(); shell.strategies.Refresh() }
 		shell.refreshers[pageHome] = shell.strategies.Refresh
+		if shell.chainsPane != nil {
+			shell.chainsPane.OnChanged = func() {
+				if manager != nil {
+					manager.refresh()
+				}
+				if shell.strategies != nil {
+					shell.strategies.Refresh()
+				}
+				shell.notifyStateChanged()
+			}
+		}
 	}
 
 	shell.documents.OnStateChanged = func() {
@@ -165,12 +187,12 @@ func newDesktopShell(window fyne.Window, service *app.Service, manager *nodeMana
 	shell.more.ports = newPortsPane(shell.documents)
 	shell.more.OnChanged = shell.notifyStateChanged
 	shell.refreshers[pageMore] = shell.more.Refresh
-	shell.pages = []fyne.CanvasObject{homePage, nodePage, policyPage, shell.rulesPane.root, configPage, shell.more.root}
+	shell.pages = []fyne.CanvasObject{homePage, nodePage, chainsPage, policyPage, shell.rulesPane.root, configPage, shell.more.root}
 	shell.content = container.NewStack(homePage)
-	titles := []string{"首页", "节点", "策略", "规则", "配置", "更多"}
-	icons := []fyne.Resource{theme.HomeIcon(), theme.ComputerIcon(), theme.ListIcon(), theme.StorageIcon(), theme.DocumentIcon(), theme.MoreHorizontalIcon()}
+	titles := []string{"首页", "节点", "链式代理", "策略", "规则", "配置", "更多"}
+	icons := []fyne.Resource{theme.HomeIcon(), theme.ComputerIcon(), iconChain, theme.ListIcon(), theme.StorageIcon(), theme.DocumentIcon(), theme.MoreHorizontalIcon()}
 	navigation := container.New(layout.NewCustomPaddedVBoxLayout(2))
-	for _, index := range []int{pageHome, pagePolicy, pageNodes, pageRules, pageConfig, pageMore} {
+	for _, index := range []int{pageHome, pagePolicy, pageNodes, pageChains, pageRules, pageConfig, pageMore} {
 		title := titles[index]
 		button := newChoiceButton(title, icons[index], func() { shell.selectPage(index) })
 		button.Alignment = widget.ButtonAlignLeading
@@ -282,6 +304,9 @@ func (s *desktopShell) SetModeEnabled(enabled bool) {
 	if s.strategies != nil {
 		s.strategies.available = enabled
 		s.strategies.updateButtons()
+	}
+	if s.chainsPane != nil {
+		s.chainsPane.SetAvailable(enabled)
 	}
 
 	if s.configPane != nil {

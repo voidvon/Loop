@@ -26,12 +26,15 @@ type PolicyGroup struct {
 	Sources  []string `json:"sources,omitempty"`
 }
 type PolicyMember struct {
-	Key       string `json:"key"`
-	Name      string `json:"name"`
-	Detail    string `json:"detail,omitempty"`
-	IsGroup   bool   `json:"is_group,omitempty"`
-	IsBuiltin bool   `json:"is_builtin,omitempty"`
-	Source    string `json:"source,omitempty"`
+	Key            string `json:"key"`
+	Name           string `json:"name"`
+	Detail         string `json:"detail,omitempty"`
+	IsGroup        bool   `json:"is_group,omitempty"`
+	IsBuiltin      bool   `json:"is_builtin,omitempty"`
+	Source         string `json:"source,omitempty"`
+	ChainRelay     string `json:"chain_relay,omitempty"`
+	ChainRelayName string `json:"chain_relay_name,omitempty"`
+	ChainBroken    bool   `json:"chain_broken,omitempty"`
 }
 type PolicyState struct {
 	Group    PolicyGroup    `json:"group"`
@@ -162,6 +165,16 @@ func (s Store) PolicyStates() ([]PolicyState, error) {
 	if err != nil {
 		return nil, err
 	}
+	chainByExit, err := s.ChainByExit()
+	if err != nil {
+		return nil, err
+	}
+	nodeNames := map[string]string{}
+	for _, source := range sources {
+		for _, node := range source.Nodes {
+			nodeNames[NodeKey(source.ID, node.ID)] = node.Name
+		}
+	}
 	choices, err := s.policyChoices()
 	if err != nil {
 		return nil, err
@@ -198,7 +211,16 @@ func (s Store) PolicyStates() ([]PolicyState, error) {
 			for _, node := range source.Nodes {
 				key := NodeKey(source.ID, node.ID)
 				if selectedNodes[key] || ((g.AllNodes || selectedSources[source.ID]) && (filter == nil || filter.MatchString(node.Name))) {
-					appendMember(PolicyMember{Key: key, Name: node.Name, Detail: source.Name, Source: source.ID})
+					member := PolicyMember{Key: key, Name: node.Name, Detail: source.Name, Source: source.ID}
+					if chain, ok := chainByExit[key]; ok {
+						member.ChainRelay = chain.Relay
+						if relayName, exists := nodeNames[chain.Relay]; exists {
+							member.ChainRelayName = relayName
+						} else {
+							member.ChainBroken = true
+						}
+					}
+					appendMember(member)
 				}
 			}
 		}
@@ -213,13 +235,19 @@ func (s Store) PolicyStates() ([]PolicyState, error) {
 			state.Selected = state.Members[0].Key
 		}
 		found := false
+		selectedBroken := false
 		for _, m := range state.Members {
-			found = found || m.Key == state.Selected
+			if m.Key == state.Selected {
+				found = true
+				selectedBroken = m.ChainBroken
+			}
 		}
 		if len(state.Members) == 0 {
 			state.Error = "暂无可用子策略"
 		} else if !found && state.Error == "" {
 			state.Error = "所选节点已不可用，请重新选择"
+		} else if selectedBroken && state.Error == "" {
+			state.Error = "所选节点的链式代理中转节点已失效，请修改链式代理或切换节点"
 		}
 		states = append(states, state)
 	}
@@ -247,7 +275,12 @@ func (s Store) SelectStrategy(group, key string) error {
 	for _, state := range states {
 		if state.Group.Name == group {
 			for _, m := range state.Members {
-				found = found || m.Key == key
+				if m.Key == key {
+					if m.ChainBroken {
+						return errors.New("该节点的链式代理中转节点已失效，请先在链式代理页修改或删除")
+					}
+					found = true
+				}
 			}
 		}
 	}

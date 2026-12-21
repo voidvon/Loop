@@ -39,6 +39,7 @@ type Snapshot struct {
 	Tray           app.TrayPreferences      `json:"tray"`
 	TrayConfigured bool                     `json:"tray_configured"`
 	Benchmark      *proxy.BenchmarkProgress `json:"benchmark,omitempty"`
+	Latency        *app.LatencyProgress     `json:"latency,omitempty"`
 }
 
 type Controller struct {
@@ -158,7 +159,7 @@ func (c *Controller) Execute(requestCtx context.Context, request app.Operation) 
 	c.changedLocked()
 	c.mu.Unlock()
 	defer func() {
-		if request.Action == "test_routing" || request.Action == "benchmark" {
+		if request.Action == "test_routing" || request.Action == "benchmark" || request.Action == "measure_latencies" {
 			// A diagnostic failure is reported in its pane. Preserve live runtime
 			// status and any core-exit error delivered while the probe was running.
 			c.mu.Lock()
@@ -275,17 +276,17 @@ func (c *Controller) Execute(requestCtx context.Context, request app.Operation) 
 			return result, err
 		}
 		err = s.DeleteSubscription(request.ID)
+	case "save_chain":
+		if request.Chain == nil {
+			return result, errors.New("缺少链式代理配置")
+		}
+		running, err = s.SaveChain(ctx, c.backend, *request.Chain, running)
+		result.Running = running
+	case "delete_chain":
+		running, err = s.DeleteChain(ctx, c.backend, request.ID, running)
+		result.Running = running
 	case "measure_latencies":
-		var resultsMu sync.Mutex
-		err = s.MeasureLatencies(ctx, request.Targets, func(key string, value proxy.LatencyResult) {
-			item := app.LatencyValue{Key: key, Duration: value.Duration, Timeout: errors.Is(value.Err, context.DeadlineExceeded), Cancelled: errors.Is(value.Err, context.Canceled)}
-			if value.Err != nil {
-				item.Error = value.Err.Error()
-			}
-			resultsMu.Lock()
-			result.Latencies = append(result.Latencies, item)
-			resultsMu.Unlock()
-		})
+		result.Latencies, err = c.measureLatencies(ctx, request)
 	case "test_routing":
 		result.Routing, err = s.TestRouting(ctx, request.URL)
 	case "benchmark":

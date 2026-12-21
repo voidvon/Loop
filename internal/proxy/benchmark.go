@@ -69,6 +69,8 @@ func (o BenchmarkOptions) Validated() (BenchmarkOptions, error) {
 type BenchmarkTarget struct {
 	Key, Name, Source string
 	Outbound          map[string]any
+	RelayKey          string
+	RelayOutbound     map[string]any
 }
 
 type BenchmarkResult struct {
@@ -139,7 +141,7 @@ func (p BenchmarkProber) Run(ctx context.Context, id string, options BenchmarkOp
 		}
 		nodes := make([]ProbeTarget, len(targets))
 		for i, target := range targets {
-			nodes[i] = ProbeTarget{Key: target.Key, Outbound: target.Outbound}
+			nodes[i] = ProbeTarget{Key: target.Key, Outbound: target.Outbound, RelayKey: target.RelayKey, RelayOutbound: target.RelayOutbound}
 		}
 		return probeConfig(nodes, port, password)
 	}

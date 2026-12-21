@@ -22,8 +22,10 @@ import (
 const DefaultLatencyURL = "https://www.gstatic.com/generate_204"
 
 type ProbeTarget struct {
-	Key      string
-	Outbound map[string]any
+	Key           string         `json:"key"`
+	Outbound      map[string]any `json:"outbound"`
+	RelayKey      string         `json:"relay_key,omitempty"`
+	RelayOutbound map[string]any `json:"relay_outbound,omitempty"`
 }
 type LatencyResult struct {
 	Duration time.Duration
@@ -150,6 +152,7 @@ func probeConfig(targets []ProbeTarget, port int, password string) (map[string]a
 	outbounds := []any{}
 	users, rules := []any{}, []any{}
 	seen := map[string]bool{}
+	relayTags := map[string]string{}
 	for i, target := range targets {
 		if target.Key == "" || seen[target.Key] {
 			return nil, errors.New("测速节点标识为空或重复")
@@ -169,6 +172,39 @@ func probeConfig(targets []ProbeTarget, port int, password string) (map[string]a
 		tag := probeUsername(i)
 		out["tag"] = tag
 		delete(out, "domain_resolver")
+		if target.RelayOutbound != nil {
+			relayID := target.RelayKey
+			if relayID == "" {
+				relayID = fmt.Sprintf("relay-%d", i)
+			}
+			relayTag, exists := relayTags[relayID]
+			if !exists {
+				relayData, err := json.Marshal(target.RelayOutbound)
+				if err != nil {
+					return nil, err
+				}
+				var relayOut map[string]any
+				if err := json.Unmarshal(relayData, &relayOut); err != nil {
+					return nil, err
+				}
+				if relayOut == nil {
+					return nil, errors.New("测速中转节点配置为空")
+				}
+				relayTag = "probe-relay-" + strconv.Itoa(len(relayTags))
+				relayOut["tag"] = relayTag
+				delete(relayOut, "domain_resolver")
+				outbounds = append(outbounds, relayOut)
+				relayTags[relayID] = relayTag
+			}
+			out["detour"] = relayTag
+			for _, key := range []string{
+				"bind_interface", "inet4_bind_address", "inet6_bind_address",
+				"routing_mark", "reuse_addr", "netns", "connect_timeout",
+				"tcp_fast_open", "tcp_multi_path", "udp_fragment",
+			} {
+				delete(out, key)
+			}
+		}
 		outbounds = append(outbounds, out)
 		users = append(users, map[string]any{"username": tag, "password": password})
 		rules = append(rules, map[string]any{"auth_user": []string{tag}, "action": "route", "outbound": tag})

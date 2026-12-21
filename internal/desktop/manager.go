@@ -29,6 +29,8 @@ type nodeManager struct {
 
 	sources                  []profile.Subscription
 	nodeItems                []profile.Node
+	chainByExit              map[string]profile.ProxyChain
+	nodeNames                map[string]string
 	sourceIndex              int
 	locked, loading          bool
 	message                  *widget.Label
@@ -54,9 +56,24 @@ func newNodeManager(window fyne.Window, service *app.Service) *nodeManager {
 		}
 		node := m.nodeItems[id]
 		row := object.(*managementRow)
-		kind, icon := nodeCardDetails(node)
-		row.content.(*memberCard).update(node.Name, kind, "--", widget.LowImportance, icon, false)
 		sourceID := m.sources[m.sourceIndex].ID
+		key := profile.NodeKey(sourceID, node.ID)
+		kind, icon := nodeCardDetails(node)
+		badgeBg := colorMemberBadge
+		if chain, ok := m.chainByExit[key]; ok {
+			if relayName, exists := m.nodeNames[chain.Relay]; exists {
+				kind = "链式 · " + relayName
+				icon = theme.NewColoredResource(iconChain, colorBadgeProxyText)
+				badgeBg = colorBadgeProxy
+			} else {
+				kind = "链式 · 中转已失效"
+				icon = theme.NewColoredResource(iconChain, theme.ColorNameError)
+				badgeBg = colorBadgeReject
+			}
+		}
+		card := row.content.(*memberCard)
+		card.update(node.Name, kind, "--", widget.LowImportance, icon, false)
+		card.setBadgeBackground(badgeBg)
 		row.onTap = func() { m.nodes.Select(id) }
 		row.onSecondary = func(position fyne.Position) { m.showContextMenu(m.nodeMenu(sourceID, node.ID), position) }
 	})
@@ -93,6 +110,17 @@ func (m *nodeManager) refresh() {
 		previous = m.sources[m.sourceIndex].ID
 	}
 	m.sources = sources
+	m.nodeNames = make(map[string]string)
+	for _, source := range sources {
+		for _, node := range source.Nodes {
+			m.nodeNames[profile.NodeKey(source.ID, node.ID)] = node.Name
+		}
+	}
+	if chains, err := m.store.ChainByExit(); err == nil {
+		m.chainByExit = chains
+	} else {
+		m.chainByExit = nil
+	}
 	m.sourceIndex = 0
 	for i, source := range sources {
 		if source.ID == previous {

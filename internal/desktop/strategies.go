@@ -99,7 +99,9 @@ func newStrategyPane(window fyne.Window, c *documentController, current *widget.
 		if value == "" {
 			value = "--"
 		}
-		obj.(*memberCard).update(m.Name, detail, value, importance, strategyMemberIcon(m), m.Key == state.Selected)
+		card := obj.(*memberCard)
+		card.update(m.Name, detail, value, importance, strategyMemberIcon(m), m.Key == state.Selected)
+		card.setBadgeBackground(strategyMemberBadgeBg(m))
 	})
 	p.members.OnSelected = func(id widget.ListItemID) {
 		if p.syncing {
@@ -149,6 +151,12 @@ func (p *strategyPane) state() *profile.PolicyState {
 func (p *strategyPane) memberName(state profile.PolicyState, key string) string {
 	for _, m := range state.Members {
 		if m.Key == key {
+			if m.ChainRelay != "" {
+				if m.ChainBroken {
+					return m.Name + " · 链式失效"
+				}
+				return m.Name + " · 链式"
+			}
 			return m.Name
 		}
 	}

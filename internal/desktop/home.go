@@ -44,7 +44,7 @@ func (s *desktopShell) homePage(status *widget.Label, toggle *widget.Button, cur
 
 	connectionBody := container.New(layout.NewCustomPaddedVBoxLayout(14),
 		homeLabel(status),
-		homeLabel(quietLabel("默认入口与 TUN 跟随首页模式；全局入口独立代理。")),
+		s.homeNotice.root,
 		container.NewGridWithColumns(2,
 			dashboardKeyValue("分流模式", s.homeMode), dashboardKeyValue("接管方式", s.homeCapture)),
 	)
@@ -178,15 +178,46 @@ func dashboardToolRow(title string, icon fyne.Resource, tapped func()) fyne.Canv
 }
 
 // Match the reference dashboard's three summaries, wide primary panel and two
-// lower cards. A minimum height allows shorter windows to scroll naturally.
+// lower cards. Rows grow to fit content; shorter windows scroll naturally.
 type homeDashboardLayout struct{}
 
-func (homeDashboardLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(640, 610) }
+func dashboardRowHeights(objects []fyne.CanvasObject) (top, middle, bottom float32) {
+	top, middle, bottom = 150, 218, 218
+	for i, object := range objects {
+		switch {
+		case i < 3:
+			top = fyne.Max(top, object.MinSize().Height)
+		case i < 5:
+			middle = fyne.Max(middle, object.MinSize().Height)
+		default:
+			bottom = fyne.Max(bottom, object.MinSize().Height)
+		}
+	}
+	return
+}
+
+func (homeDashboardLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	top, middle, bottom := dashboardRowHeights(objects)
+	return fyne.NewSize(640, top+middle+bottom+24)
+}
+
 func (homeDashboardLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	gap := float32(12)
 	col := (size.Width - 2*gap) / 3
-	top, middle := float32(150), float32(218)
-	bottom := fyne.Max(218, size.Height-top-middle-2*gap)
+	half := (size.Width - gap) / 2
+	// Measure wrapped content at its actual column width before choosing row
+	// heights, including after the window becomes narrower.
+	for i, object := range objects {
+		width := col
+		if i == 3 {
+			width = 2*col + gap
+		} else if i > 4 {
+			width = half
+		}
+		object.Resize(fyne.NewSize(width, object.Size().Height))
+	}
+	top, middle, bottom := dashboardRowHeights(objects)
+	bottom = fyne.Max(bottom, size.Height-top-middle-2*gap)
 	place := func(i int, x, y, w, h float32) {
 		objects[i].Move(fyne.NewPos(x, y))
 		objects[i].Resize(fyne.NewSize(w, h))
@@ -196,7 +227,6 @@ func (homeDashboardLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	}
 	place(3, 0, top+gap, 2*col+gap, middle)
 	place(4, 2*(col+gap), top+gap, col, middle)
-	half := (size.Width - gap) / 2
 	place(5, 0, top+middle+2*gap, half, bottom)
 	place(6, half+gap, top+middle+2*gap, half, bottom)
 }

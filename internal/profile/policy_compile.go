@@ -133,14 +133,32 @@ func (s Store) compileStrategies(config map[string]any) (map[string]any, error) 
 	if err != nil {
 		return nil, err
 	}
+	chainByExit, err := s.ChainByExit()
+	if err != nil {
+		return nil, err
+	}
+	existingNodes := map[string]bool{}
+	for _, source := range sources {
+		for _, n := range source.Nodes {
+			existingNodes[NodeKey(source.ID, n.ID)] = true
+		}
+	}
+	brokenNodes := map[string]bool{}
 	outbounds := []any{}
 	for _, source := range sources {
 		for _, n := range source.Nodes {
-			data, _ := json.Marshal(n.Outbound)
-			var out map[string]any
-			json.Unmarshal(data, &out)
-			out["tag"] = NodeKey(source.ID, n.ID)
+			tag := NodeKey(source.ID, n.ID)
+			out := cloneOutbound(n.Outbound)
+			out["tag"] = tag
 			delete(out, "domain_resolver")
+			if chain, ok := chainByExit[tag]; ok {
+				if !existingNodes[chain.Relay] {
+					// Never silently strip a configured relay and send traffic directly.
+					brokenNodes[tag] = true
+					continue
+				}
+				applyDetour(out, chain.Relay)
+			}
 			outbounds = append(outbounds, out)
 		}
 	}
@@ -150,6 +168,9 @@ func (s Store) compileStrategies(config map[string]any) (map[string]any, error) 
 		}
 		members := []string{}
 		for _, m := range state.Members {
+			if brokenNodes[m.Key] {
+				continue
+			}
 			if !m.IsGroup || validity[m.Key] == nil {
 				members = append(members, m.Key)
 			}
@@ -171,6 +192,16 @@ func (s Store) compileStrategies(config map[string]any) (map[string]any, error) 
 		}
 	}
 	return config, nil
+}
+
+func cloneOutbound(src map[string]any) map[string]any {
+	data, _ := json.Marshal(src)
+	var out map[string]any
+	_ = json.Unmarshal(data, &out)
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out
 }
 
 func sha256String(data []byte) string {

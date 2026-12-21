@@ -20,6 +20,10 @@ func (s *Service) StrategyProbeTargets(group string) ([]proxy.ProbeTarget, error
 	if err != nil {
 		return nil, err
 	}
+	chainByExit, err := s.Store.ChainByExit()
+	if err != nil {
+		return nil, err
+	}
 	nodes := map[string]profile.Node{}
 	groups := map[string]profile.PolicyState{}
 	for _, source := range sources {
@@ -58,8 +62,17 @@ func (s *Service) StrategyProbeTargets(group string) ([]proxy.ProbeTarget, error
 		if seen[key] {
 			continue
 		}
+		target := proxy.ProbeTarget{Key: key, Outbound: nodes[key].Outbound}
+		if chain, ok := chainByExit[key]; ok {
+			relayNode, exists := nodes[chain.Relay]
+			if !exists {
+				continue
+			}
+			target.RelayKey = chain.Relay
+			target.RelayOutbound = relayNode.Outbound
+		}
 		seen[key] = true
-		targets = append(targets, proxy.ProbeTarget{Key: key, Outbound: nodes[key].Outbound})
+		targets = append(targets, target)
 	}
 	if len(targets) == 0 {
 		return nil, errors.New("当前组没有可测速节点")

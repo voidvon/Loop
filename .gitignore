@@ -16,4 +16,5 @@
 /profiles/settings.json
 
 /profiles/policy-selections.json
+/profiles/chains.json
 /profiles/*.bak

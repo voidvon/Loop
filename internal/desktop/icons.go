@@ -27,6 +27,7 @@ var (
 	iconConfig     = outlineIcon("config", `<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M8 12h8M8 16h8"/>`)
 	iconMore       = outlineIcon("more", `<circle cx="12" cy="12" r="9"/><circle cx="7.5" cy="12" r=".6"/><circle cx="12" cy="12" r=".6"/><circle cx="16.5" cy="12" r=".6"/>`)
 	iconGlobe      = outlineIcon("globe", `<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 6.5h14M5 17.5h14"/>`)
+	iconChain      = outlineIcon("chain", `<circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6m-2-2 2 2-2 2"/>`)
 	iconLink       = outlineIcon("link", `<path d="m10 14 4-4M9 16l-1 1a4.2 4.2 0 0 1-6-6l4-4a4.2 4.2 0 0 1 6 0m0 10a4.2 4.2 0 0 0 6 0l4-4a4.2 4.2 0 0 0-6-6l-1 1"/>`)
 	iconPower      = outlineIcon("power", `<path d="M12 2v10M6.3 5.3a9 9 0 1 0 11.4 0"/>`)
 	iconShield     = outlineIcon("shield", `<path d="m12 2 8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z"/><path d="m8 11 3 3 5-6"/>`)

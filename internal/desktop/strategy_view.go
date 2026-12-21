@@ -17,7 +17,7 @@ type memberCard struct {
 	widget.BaseWidget
 	title, detail, latency *widget.Label
 	icon                   *widget.Icon
-	background             *surface
+	background, badgeBg    *surface
 	content                fyne.CanvasObject
 }
 
@@ -31,7 +31,8 @@ func newMemberCard() *memberCard {
 	c.latency.Wrapping = fyne.TextWrapOff
 	c.latency.Truncation = fyne.TextTruncateEllipsis
 	c.background = themedSurface(colorMemberCard, 16).(*surface)
-	badge := collectionIcon(c.icon, 28)
+	c.badgeBg = themedSurface(colorMemberBadge, 14).(*surface)
+	badge := container.NewGridWrap(fyne.NewSize(28, 28), container.NewStack(c.badgeBg, inset(7, 7, 7, 7, c.icon)))
 	c.content = container.New(memberCardLayout{card: c}, c.background, badge, homeLabel(c.title), homeLabel(c.detail), homeLabel(c.latency))
 	c.ExtendBaseWidget(c)
 	return c
@@ -90,7 +91,16 @@ func (c *memberCard) update(name, detail, latency string, importance widget.Impo
 		c.background.name = colorMemberSelected
 	}
 	c.background.Refresh()
+	c.setBadgeBackground(colorMemberBadge)
 	c.Refresh()
+}
+
+func (c *memberCard) setBadgeBackground(name fyne.ThemeColorName) {
+	if c.badgeBg == nil || c.badgeBg.name == name {
+		return
+	}
+	c.badgeBg.name = name
+	c.badgeBg.Refresh()
 }
 
 func strategyMemberDetail(m profile.PolicyMember) string {
@@ -102,6 +112,12 @@ func strategyMemberDetail(m profile.PolicyMember) string {
 	}
 	if m.IsGroup {
 		return "策略组"
+	}
+	if m.ChainRelay != "" {
+		if m.ChainBroken {
+			return "链式 · 中转已失效"
+		}
+		return "链式 · " + m.ChainRelayName
 	}
 	prefix := "订阅节点"
 	if m.Source == "manual" || m.Source == "" {
@@ -121,6 +137,21 @@ func strategyMemberIcon(m profile.PolicyMember) fyne.Resource {
 		}
 	} else if m.IsGroup {
 		return strategyGroupIcon(m.Key)
+	} else if m.ChainRelay != "" {
+		if m.ChainBroken {
+			return theme.NewColoredResource(iconChain, theme.ColorNameError)
+		}
+		return theme.NewColoredResource(iconChain, colorBadgeProxyText)
 	}
 	return theme.NewColoredResource(icon, colorAccent)
+}
+
+func strategyMemberBadgeBg(m profile.PolicyMember) fyne.ThemeColorName {
+	if m.ChainRelay != "" {
+		if m.ChainBroken {
+			return colorBadgeReject
+		}
+		return colorBadgeProxy
+	}
+	return colorMemberBadge
 }

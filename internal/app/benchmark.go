@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 
 	"local/loop/internal/profile"
@@ -68,6 +69,10 @@ func (s *Service) RunBenchmark(ctx context.Context, request BenchmarkRequest, pr
 		if err != nil {
 			return proxy.BenchmarkReport{}, err
 		}
+		chainByExit, err := s.Store.ChainByExit()
+		if err != nil {
+			return proxy.BenchmarkReport{}, err
+		}
 		byKey := map[string]proxy.BenchmarkTarget{}
 		for _, source := range sources {
 			for _, node := range source.Nodes {
@@ -83,6 +88,14 @@ func (s *Service) RunBenchmark(ctx context.Context, request BenchmarkRequest, pr
 			}
 			if seen[key] {
 				return proxy.BenchmarkReport{}, errors.New("测试节点不能重复")
+			}
+			if chain, ok := chainByExit[key]; ok {
+				relay, ok := byKey[chain.Relay]
+				if !ok {
+					return proxy.BenchmarkReport{}, fmt.Errorf("节点 %s 的链式代理中转节点已失效，请先修改链式代理", node.Name)
+				}
+				node.RelayKey = chain.Relay
+				node.RelayOutbound = relay.Outbound
 			}
 			seen[key] = true
 			targets = append(targets, node)

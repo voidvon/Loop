@@ -73,7 +73,7 @@ func Run(options application.Options) error {
 	w.Resize(fyne.NewSize(1000, 710))
 	w.CenterOnScreen()
 	var stopped atomic.Bool
-	closing, localBusy, nodeBusy, documentBusy, routingBusy, benchmarkBusy, online := false, false, false, false, false, false, true
+	closing, localBusy, nodeBusy, chainBusy, documentBusy, routingBusy, benchmarkBusy, online := false, false, false, false, false, false, false, true
 	var shell *desktopShell
 	var manager *nodeManager
 	var requestExit func()
@@ -113,11 +113,11 @@ func Run(options application.Options) error {
 	button.Importance = widget.HighImportance
 	report := func(err error) {
 		if err != nil {
-			dialog.ShowError(fmt.Errorf("%w\n\n后台日志：%s", err, filepath.Join(options.StateDir, "daemon.log")), w)
+			showErrorDetails(w, err.Error(), filepath.Join(options.StateDir, "daemon.log"))
 		}
 	}
 	busy := func() bool {
-		return localBusy || nodeBusy || documentBusy || routingBusy || benchmarkBusy || snapshot.Busy || snapshot.Closing || closing || !online
+		return localBusy || nodeBusy || chainBusy || documentBusy || routingBusy || benchmarkBusy || snapshot.Busy || snapshot.Closing || closing || !online
 	}
 	render := func() {
 		locked := busy()
@@ -138,14 +138,17 @@ func Run(options application.Options) error {
 			status.SetText("后台不可用，请关闭并重新打开主窗口")
 		} else if locked {
 			status.SetText("正在处理…")
-		} else if snapshot.Error != "" {
-			status.SetText(status.Text + "\n" + snapshot.Error)
 		}
 		setEnabled(button, !locked)
 		if manager != nil {
 			manager.SetLocked(locked || snapshot.Running)
 		}
 		if shell != nil {
+			errorText := ""
+			if online && !locked {
+				errorText = snapshot.Error
+			}
+			shell.homeNotice.SetError(errorText)
 			shell.SetModeEnabled(!locked)
 			shell.SyncMode()
 		}
@@ -189,7 +192,11 @@ func Run(options application.Options) error {
 				} else {
 					render()
 				}
-				report(operationErr)
+				// The home connection card already presents startup failures and
+				// offers details. Avoid an additional modal for the same failure.
+				if operation.Action != "connect" || value.Status.Instance != snapshot.Instance || value.Status.Error == "" {
+					report(operationErr)
+				}
 			})
 		}()
 	}
@@ -247,6 +254,10 @@ func Run(options application.Options) error {
 		shell.strategies.OnBusy = shell.documents.OnBusy
 		defer shell.strategies.Close()
 	}
+	if shell.chainsPane != nil {
+		shell.chainsPane.OnBusy = func(value bool) { chainBusy = value; render() }
+		defer shell.chainsPane.Close()
+	}
 	shell.more.OnChanged = func() {
 		// Keep settings serialized with other daemon operations. Restore the actual
 		// preferences if another frontend started work while this UI was idle.
@@ -278,6 +289,9 @@ func Run(options application.Options) error {
 		shell.more.benchmark.Close()
 		if shell.strategies != nil {
 			shell.strategies.Close()
+		}
+		if shell.chainsPane != nil {
+			shell.chainsPane.Close()
 		}
 		shell.documents.Close()
 		a.Quit()

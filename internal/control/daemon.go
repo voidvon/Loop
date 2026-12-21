@@ -80,7 +80,7 @@ func RunDaemon(args []string) error {
 	go func() { result <- server.Serve(ctx); close(stop) }()
 	updates := make(chan statusbar.State, 1)
 	convert := func(snapshot Snapshot) statusbar.State {
-		return statusbar.State{Running: snapshot.Running, Busy: snapshot.Busy, Closing: snapshot.Closing, Mode: snapshot.Mode, Custom: snapshot.Config != "", Error: snapshot.PolicyError, OperationError: snapshot.Error, Policies: snapshot.Policies, Preferences: snapshot.Tray}
+		return statusbar.State{Running: snapshot.Running, Busy: snapshot.Busy, Closing: snapshot.Closing, Mode: snapshot.Mode, Custom: snapshot.Config != "", Error: snapshot.PolicyError, OperationError: snapshot.Error, Policies: snapshot.Policies, Preferences: snapshot.Tray, Latency: snapshot.Latency}
 	}
 	go func() {
 		for {

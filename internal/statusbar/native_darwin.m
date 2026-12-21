@@ -96,6 +96,34 @@ static NSMenu *proxyMenu(NSArray *items) {
     return menu;
 }
 
+// Update an open submenu in place so completed measurements appear while the
+// pointer is still over the node list, without losing its tracking state.
+static BOOL proxyRefreshMenu(NSMenu *menu, NSArray *items) {
+    if (!menu || menu.numberOfItems != (NSInteger)items.count) return NO;
+    for (NSUInteger i = 0; i < items.count; i++) {
+        NSDictionary *value = items[i];
+        NSMenuItem *item = [menu itemAtIndex:(NSInteger)i];
+        if (item.separatorItem != [value[@"separator"] boolValue]) return NO;
+        if (item.separatorItem) continue;
+        item.title = value[@"label"] ?: @"";
+        item.enabled = [value[@"enabled"] boolValue];
+        item.state = [value[@"checked"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+        if (value[@"action"]) {
+            NSData *data = [NSJSONSerialization dataWithJSONObject:value[@"action"] options:0 error:nil];
+            item.representedObject = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] autorelease];
+        } else {
+            item.representedObject = nil;
+        }
+        NSArray *children = value[@"children"];
+        if (children.count > 0) {
+            if (!proxyRefreshMenu(item.submenu, children)) item.submenu = proxyMenu(children);
+        } else {
+            item.submenu = nil;
+        }
+    }
+    return YES;
+}
+
 static void proxyUpdate(NSString *json) {
     if (!proxyStatusItem) return;
     NSDictionary *model = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
@@ -115,7 +143,9 @@ static void proxyUpdate(NSString *json) {
     button.title = @"";
     button.alphaValue = opacity;
     proxyStatusItem.button.toolTip = [state[@"running"] boolValue] ? @"Loop · 已连接" : @"Loop · 未连接";
-    proxyStatusItem.menu = proxyMenu(model[@"items"]);
+    if (!proxyRefreshMenu(proxyStatusItem.menu, model[@"items"])) {
+        proxyStatusItem.menu = proxyMenu(model[@"items"]);
+    }
 }
 
 void loopStatusRun(char *model) {

@@ -33,6 +33,7 @@ type Operation struct {
 	Expected     []byte                `json:"expected,omitempty"`
 	Node         *profile.Node         `json:"node,omitempty"`
 	Subscription *profile.Subscription `json:"subscription,omitempty"`
+	Chain        *profile.ProxyChain   `json:"chain,omitempty"`
 	Targets      []proxy.ProbeTarget   `json:"targets,omitempty"`
 	Tray         *TrayPreferences      `json:"tray,omitempty"`
 	Benchmark    *BenchmarkRequest     `json:"benchmark,omitempty"`
@@ -46,7 +47,16 @@ type LatencyValue struct {
 	Cancelled bool          `json:"cancelled,omitempty"`
 }
 
+// LatencyProgress contains only stable node keys and measurements, never node
+// credentials. Published snapshots and their slices are immutable.
+type LatencyProgress struct {
+	Group   string         `json:"group,omitempty"`
+	Pending []string       `json:"pending,omitempty"`
+	Results []LatencyValue `json:"results,omitempty"`
+}
+
 type OperationResult struct {
+	Running   bool                  `json:"running,omitempty"`
 	Document  []byte                `json:"document,omitempty"`
 	Rules     RuleSaveResult        `json:"rules"`
 	Ports     DocumentSaveResult    `json:"ports"`
